@@ -106,6 +106,30 @@ int ignore_check(const char *nick, int mode) {
   return 0;
 }
 
+// Returns TRUE if the message body looks like it's addressed to someone in
+// the ignore list, i.e. it starts with "IgnoredNick:" (case-insensitive).
+// This catches the common "replying to X" pattern so you don't see one side
+// of a conversation with someone you've ignored.
+// `body` should be the message text with any "<sender> " / "** sender "
+// prefix already stripped.
+gboolean ignore_check_addressed(const char *body, int mode) {
+  if(!body || !*body)
+    return FALSE;
+  ignore_load();
+
+  // Find the leading "word" up to the first ':'.
+  const char *end = body;
+  while(*end && *end != ':' && !g_ascii_isspace(*end))
+    end++;
+  if(end == body || *end != ':')
+    return FALSE; // no ':' right after the word -> not "Nick: ..."
+
+  char *word = g_strndup(body, end - body);
+  int r = ignore_check(word, mode);
+  g_free(word);
+  return r != 0;
+}
+
 // Add or update ignore entry. Returns FALSE if already identical.
 gboolean ignore_add(const char *pattern, int mode) {
   ignore_load();

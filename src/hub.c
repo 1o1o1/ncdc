@@ -1310,10 +1310,12 @@ static void adc_handle(net_t *net, char *msg, int _len) {
           hub_user_t *pmu = pm && strlen(pm) == 4 && ADC_DFCC(pm) ? g_hash_table_lookup(hub->sessions, GINT_TO_POINTER(ADC_DFCC(pm))) : NULL;
           if(!pmu)
             g_message("Invalid PM param in MSG from %s: %s", net_remoteaddr(hub->net), msg);
-          else if(!sender || !ignore_check(sender, IGNORE_PM))
+          else if((!sender || !ignore_check(sender, IGNORE_PM)) &&
+                  !ignore_check_addressed(cmd.argv[0], IGNORE_PM))
             uit_msg_msg(cmd.source == hub->sid ? d : pmu, m);
         } else { // hub chat
-          if(!sender || !ignore_check(sender, IGNORE_CHAT))
+          if((!sender || !ignore_check(sender, IGNORE_CHAT)) &&
+             !ignore_check_addressed(cmd.argv[0], IGNORE_CHAT))
             ui_m(hub->tab, UIM_CHAT|UIP_MED, m);
         }
         g_free(m);
@@ -1832,14 +1834,22 @@ static void nmdc_handle(net_t *net, char *cmd, int _len) {
     char *msg = nmdc_unescape_and_decode(hub, cmd);
     // Extract nick from <nick> or ** nick format for ignore check
     char *sender = NULL;
+    const char *body = NULL; // message text after "<nick> " / "** nick "
     if(msg[0] == '<') {
       char *end = strchr(msg+1, '>');
-      if(end) sender = g_strndup(msg+1, end - msg - 1);
+      if(end) {
+        sender = g_strndup(msg+1, end - msg - 1);
+        body = end[1] == ' ' ? end + 2 : end + 1;
+      }
     } else if(msg[0] == '*' && msg[1] == '*' && msg[2] == ' ') {
       char *end = strchr(msg+3, ' ');
-      if(end) sender = g_strndup(msg+3, end - msg - 3);
+      if(end) {
+        sender = g_strndup(msg+3, end - msg - 3);
+        body = end[1] ? end + 1 : end;
+      }
     }
-    gboolean ignored = sender && ignore_check(sender, IGNORE_CHAT);
+    gboolean ignored = (sender && ignore_check(sender, IGNORE_CHAT)) ||
+                        (body && ignore_check_addressed(body, IGNORE_CHAT));
     g_free(sender);
     if(!ignored) {
       if(msg[0] == '<' || (msg[0] == '*' && msg[1] == '*'))
